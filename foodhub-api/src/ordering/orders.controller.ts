@@ -2,7 +2,7 @@
 import { Controller, Get, Post, Body, Param, Headers } from '@nestjs/common';
 import { OrdersService } from './orders.service.js';
 
-@Controller('orders')
+@Controller('v1/orders')
 export class OrdersController {
   constructor(private readonly ordersService: OrdersService) {}
 
