@@ -13,14 +13,28 @@ export class MenuController {
     const key = `menu:${rid}`;
     const cached = await redis.get(key);
     if (cached) return JSON.parse(cached);                 // cache hit
-    const menu = await this.menus.loadMenuFromDb(rid);     // cache miss: go to the "database"
-    await redis.set(key, JSON.stringify(menu), 'EX', 60);  // keep it for 60 s
-    return menu;
-  }
 
+    const lockKey = `lock:${key}`;
+    const gotLock = await redis.set(lockKey, '1', 'EX', 5, 'NX');
+    if (gotLock === 'OK') {
+      console.log('cache miss', rid);
+      const menu = await this.menus.loadMenuFromDb(rid);   // only 1 caller hits the DB
+      await redis.set(key, JSON.stringify(menu), 'EX', 5); // keep it for 5 s
+      await redis.del(lockKey);
+      return menu;
+    }
+
+    // others wait 50 ms and read the cache again
+    await new Promise((r) => setTimeout(r, 50));
+    const retry = await redis.get(key);
+    if (retry) return JSON.parse(retry);
+    return this.menus.loadMenuFromDb(rid);                 // fallback if still missing
+  }
+  
   @Put()
   async update(@Param('rid', ParseIntPipe) rid: number, @Body() body: { item: string; priceCents: number }) {
     await this.menus.updatePrice(rid, body.item, body.priceCents);
+    await redis.del(`menu:${rid}`);
     return { ok: true };
   }
 }
